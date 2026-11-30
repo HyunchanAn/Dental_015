@@ -24,6 +24,8 @@ import {
   Trash2,
   MousePointer,
   FileJson,
+  Wrench,
+  Key,
 } from 'lucide-react';
 import {
   PanoramaCanvasViewer,
@@ -72,7 +74,9 @@ const emptyReport: FinalReportResponse = {
 };
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'analysis'>('analysis');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'analysis' | 'debug'>('analysis');
+  const [apiTokenInput, setApiTokenInput] = useState<string>(() => localStorage.getItem('DPR_API_TOKEN') || '');
+  const [hasSavedToken, setHasSavedToken] = useState<boolean>(() => Boolean(localStorage.getItem('DPR_API_TOKEN')));
   const [backendStatus, setBackendStatus] = useState<string>('Checking...');
   const [isGpuAvailable, setIsGpuAvailable] = useState<boolean>(false);
   const [vramFree, setVramFree] = useState<number>(0);
@@ -442,6 +446,26 @@ export const App: React.FC = () => {
           </div>
         </div>
         <div className="flex items-center space-x-4 text-xs">
+          {!hasSavedToken && (
+            <button
+              onClick={() => setActiveTab('debug')}
+              className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/50 hover:bg-amber-500/30 transition-colors"
+            >
+              <Key className="w-3.5 h-3.5" />
+              <span>API 토큰 미설정 (눌러서 입력)</span>
+            </button>
+          )}
+          <button
+            onClick={() => setActiveTab(activeTab === 'debug' ? 'analysis' : 'debug')}
+            className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-lg font-medium border transition-colors ${
+              activeTab === 'debug'
+                ? 'bg-cyan-600/25 text-cyan-300 border-cyan-500/50'
+                : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+            }`}
+          >
+            <Wrench className="w-3.5 h-3.5" />
+            <span>{activeTab === 'debug' ? '분석 화면으로' : '디버깅 창'}</span>
+          </button>
           {isDemoMode && (
             <span className="inline-flex items-center px-3 py-1 rounded-full font-bold bg-amber-500/20 text-amber-300 border-2 border-amber-500/60">
               DEMO DATA MODE
@@ -476,17 +500,6 @@ export const App: React.FC = () => {
                 Workspace
               </div>
               <button
-                onClick={() => setActiveTab('dashboard')}
-                className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                  activeTab === 'dashboard'
-                    ? 'bg-sky-600/20 text-sky-400 border border-sky-500/30'
-                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
-                }`}
-              >
-                <Activity className="w-4 h-4" />
-                <span>Clinical Dashboard</span>
-              </button>
-              <button
                 onClick={() => setActiveTab('analysis')}
                 className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                   activeTab === 'analysis'
@@ -495,7 +508,29 @@ export const App: React.FC = () => {
                 }`}
               >
                 <Layers className="w-4 h-4" />
-                <span>Panoramic Analysis & HiTL</span>
+                <span>파노라마 분석</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('dashboard')}
+                className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  activeTab === 'dashboard'
+                    ? 'bg-sky-600/20 text-sky-400 border border-sky-500/30'
+                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                }`}
+              >
+                <Activity className="w-4 h-4" />
+                <span>치아별 종합 대시보드</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('debug')}
+                className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  activeTab === 'debug'
+                    ? 'bg-cyan-600/20 text-cyan-300 border border-cyan-500/40'
+                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                }`}
+              >
+                <Wrench className="w-4 h-4" />
+                <span>디버깅 / 개발자 창</span>
               </button>
             </div>
 
@@ -563,7 +598,27 @@ export const App: React.FC = () => {
         {/* Workspace Main Area */}
         <main className="flex-1 overflow-y-auto p-8">
           <div className="max-w-5xl mx-auto space-y-6">
-            {isDemoMode && (
+            {!hasSavedToken && (
+            <button
+              onClick={() => setActiveTab('debug')}
+              className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/50 hover:bg-amber-500/30 transition-colors"
+            >
+              <Key className="w-3.5 h-3.5" />
+              <span>API 토큰 미설정 (눌러서 입력)</span>
+            </button>
+          )}
+          <button
+            onClick={() => setActiveTab(activeTab === 'debug' ? 'analysis' : 'debug')}
+            className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-lg font-medium border transition-colors ${
+              activeTab === 'debug'
+                ? 'bg-cyan-600/25 text-cyan-300 border-cyan-500/50'
+                : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+            }`}
+          >
+            <Wrench className="w-3.5 h-3.5" />
+            <span>{activeTab === 'debug' ? '분석 화면으로' : '디버깅 창'}</span>
+          </button>
+          {isDemoMode && (
               <div className="flex items-center justify-between p-4 bg-amber-500/15 border-2 border-amber-500 rounded-xl text-amber-200 text-xs shadow-lg shadow-amber-950/30">
                 <div className="flex items-center space-x-3">
                   <AlertTriangle className="w-5 h-5 flex-shrink-0 text-amber-400" />
@@ -769,25 +824,25 @@ export const App: React.FC = () => {
 
             {activeTab === 'analysis' && (
               <div className="space-y-6">
-                {/* Upload & Optional Clinical Metadata Area */}
+                {/* Step 1: Upload & Optional Clinical Metadata Area */}
                 <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 space-y-4">
                   <div className="flex items-center justify-between flex-wrap gap-2">
-                    <h3 className="text-lg font-semibold text-white flex items-center space-x-2">
-                      <Upload className="w-5 h-5 text-sky-400" />
-                      <span>Panoramic Image Upload & AI Inference</span>
-                    </h3>
+                    <div>
+                      <h3 className="text-lg font-semibold text-white flex items-center space-x-2">
+                        <Upload className="w-5 h-5 text-sky-400" />
+                        <span>1. 파노라마 사진 올리기 및 AI 분석</span>
+                      </h3>
+                      <p className="text-xs text-slate-400 mt-1">
+                        일반 파노라마(PNG/JPG) 또는 DICOM(.dcm) 파일을 선택한 뒤 [AI 분석 시작]을 누르세요.
+                      </p>
+                    </div>
                     <div className="flex items-center space-x-2">
                       <button
                         onClick={() => setShowClinicalForm(!showClinicalForm)}
-                        className="px-3 py-1 rounded-lg text-xs border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300"
+                        className="px-3 py-1.5 rounded-lg text-xs border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300"
                       >
-                        {showClinicalForm ? '임상정보 입력 접기' : '선택적 치주 임상정보 입력 (PSI/BOP/흡연/당뇨)'}
+                        {showClinicalForm ? '임상정보 입력 접기' : '치주 임상정보 함께 입력 (선택)'}
                       </button>
-                      {uploadedFileHash && (
-                        <span className="text-[11px] font-mono text-slate-400 bg-slate-900 px-2.5 py-1 rounded border border-slate-800">
-                          File SHA-256: {uploadedFileHash.slice(0, 12)}...
-                        </span>
-                      )}
                     </div>
                   </div>
 
@@ -907,28 +962,16 @@ export const App: React.FC = () => {
                     <button
                       onClick={handleRunInference}
                       disabled={!selectedFile || isLoading}
-                      className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium px-5 py-2 rounded-lg text-sm transition-colors whitespace-nowrap"
+                      className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold px-5 py-2 rounded-lg text-sm transition-colors whitespace-nowrap"
                     >
                       {isLoading ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Analyzing...</span>
+                          <span>AI 분석 중...</span>
                         </>
                       ) : (
-                        <span>Run Inference</span>
+                        <span>2. AI 분석 시작</span>
                       )}
-                    </button>
-                    <label className="flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-sm font-medium border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 cursor-pointer whitespace-nowrap">
-                      <FileJson className="w-4 h-4" />
-                      <span>008 Seed/HiTL JSON 열기</span>
-                      <input type="file" accept=".json,application/json" onChange={handleImportSeedJson} className="hidden" />
-                    </label>
-                    <button
-                      onClick={handleLoadDemo}
-                      disabled={isLoading}
-                      className="px-4 py-2 rounded-lg text-sm font-medium border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 transition-colors whitespace-nowrap"
-                    >
-                      데모 불러오기 (Load Demo)
                     </button>
                     <button
                       onClick={handleClearReport}
@@ -936,9 +979,21 @@ export const App: React.FC = () => {
                       className="flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-sm font-medium border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>초기화</span>
+                      <span>화면 비우기</span>
                     </button>
                   </div>
+
+                  {!hasSavedToken && (
+                    <div className="flex items-center justify-between gap-3 p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-amber-300 text-xs">
+                      <span>AI 분석을 실행하려면 백엔드 API 인증 토큰이 필요합니다.</span>
+                      <button
+                        onClick={() => setActiveTab('debug')}
+                        className="px-3 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 font-semibold whitespace-nowrap"
+                      >
+                        디버깅 창에서 토큰 입력하기
+                      </button>
+                    </div>
+                  )}
 
                   {errorMessage && (
                     <div className="flex items-center space-x-2 p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg text-rose-400 text-xs">
@@ -970,7 +1025,7 @@ export const App: React.FC = () => {
                         }`}
                       >
                         <Edit3 className="w-3.5 h-3.5" />
-                        <span>{hitlEditMode ? 'HiTL 오답 교정 모드: ON' : 'HiTL 오답 교정 모드 켜기'}</span>
+                        <span>{hitlEditMode ? '3. AI 결과 직접 수정: 켜짐' : '3. AI 결과 직접 수정하기'}</span>
                       </button>
 
                       {hitlEditMode && (
@@ -1044,25 +1099,7 @@ export const App: React.FC = () => {
                         }`}
                       >
                         {showSuspected ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                        <span>Suspected Layer</span>
-                      </button>
-
-                      <button
-                        onClick={handleExportGoldenJson}
-                        disabled={!reportData.imageMetadata.width}
-                        className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>골든 JSON 내보내기</span>
-                      </button>
-
-                      <button
-                        onClick={handleSaveGoldenToServer}
-                        disabled={!reportData.imageMetadata.width}
-                        className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        <span>Dental_000 HiTL 저장</span>
+                        <span>의심 병소 함께 보기</span>
                       </button>
                     </div>
                   </div>
@@ -1291,7 +1328,7 @@ export const App: React.FC = () => {
                   </h3>
                   <p className="text-sm text-slate-300 leading-relaxed bg-slate-900 p-4 rounded-lg border border-slate-800">
                     {reportData.summary ||
-                      '현재 로드된 판독 리포트가 없습니다. 파노라마 영상을 업로드하고 [Run Inference]를 실행하거나 [008 Seed/HiTL JSON 열기]를 클릭하세요.'}
+                      '현재 분석된 판독 결과가 없습니다. 위에서 파노라마 사진을 선택하고 [2. AI 분석 시작]을 눌러주세요.'}
                   </p>
                   {perioRisk && perioRisk.assessmentStatus === 'COMPLETE' && (
                     <div className="text-xs text-emerald-300 bg-emerald-950/30 border border-emerald-700/60 rounded-lg px-4 py-3 space-y-1">
@@ -1313,6 +1350,165 @@ export const App: React.FC = () => {
                       )}
                     </div>
                   )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'debug' && (
+              <div className="space-y-6">
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                      <h2 className="text-lg font-bold text-white flex items-center space-x-2">
+                        <Key className="w-5 h-5 text-cyan-400" />
+                        <span>API 인증 토큰 및 백엔드 연결 설정</span>
+                      </h2>
+                      <p className="text-xs text-slate-400 mt-1">
+                        실추론 요청 시 헤더에 포함되는 `DPR_API_TOKEN`을 브라우저에 저장합니다. (로컬 테스트 시 `local-uat-token`)
+                      </p>
+                    </div>
+                    <span
+                      className={`text-xs px-2.5 py-1 rounded-full border font-medium ${
+                        hasSavedToken
+                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                          : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                      }`}
+                    >
+                      {hasSavedToken ? '토큰 설정됨' : '토큰 미설정'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="password"
+                      value={apiTokenInput}
+                      onChange={(e) => setApiTokenInput(e.target.value)}
+                      placeholder="DPR_API_TOKEN 입력 (예: local-uat-token)"
+                      className="flex-1 min-w-[220px] bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"
+                    />
+                    <button
+                      onClick={() => {
+                        const trimmed = apiTokenInput.trim();
+                        if (trimmed) {
+                          localStorage.setItem('DPR_API_TOKEN', trimmed);
+                          setHasSavedToken(true);
+                          setErrorMessage(null);
+                          setStatusNotice('API 인증 토큰이 저장되었습니다.');
+                        } else {
+                          localStorage.removeItem('DPR_API_TOKEN');
+                          setHasSavedToken(false);
+                          setStatusNotice('API 인증 토큰이 제거되었습니다.');
+                        }
+                      }}
+                      className="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white"
+                    >
+                      토큰 저장
+                    </button>
+                    <button
+                      onClick={() => {
+                        const defaultTok = 'local-uat-token';
+                        setApiTokenInput(defaultTok);
+                        localStorage.setItem('DPR_API_TOKEN', defaultTok);
+                        setHasSavedToken(true);
+                        setErrorMessage(null);
+                        setStatusNotice('로컬 UAT 기본 토큰(local-uat-token)이 적용되었습니다.');
+                      }}
+                      className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40"
+                    >
+                      로컬 UAT 토큰 바로 적용
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 space-y-4">
+                  <div>
+                    <h2 className="text-lg font-bold text-white flex items-center space-x-2">
+                      <Wrench className="w-5 h-5 text-amber-400" />
+                      <span>개발자 / 디버깅 및 학습 데이터(HiTL JSON) 도구</span>
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-1">
+                      데모 샘플 확인, 008 Seed/HiTL JSON 불러오기·내보내기, 서버 저장을 수행합니다. 불러온 결과는 [파노라마 분석] 화면에 즉시 표시됩니다.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      onClick={() => {
+                        handleLoadDemo();
+                        setActiveTab('analysis');
+                      }}
+                      disabled={isLoading}
+                      className="px-4 py-2 rounded-lg text-xs font-semibold border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
+                    >
+                      데모 샘플 불러오기 (Load Demo)
+                    </button>
+                    <label className="flex items-center space-x-1.5 px-4 py-2 rounded-lg text-xs font-semibold border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 cursor-pointer">
+                      <FileJson className="w-4 h-4" />
+                      <span>008 Seed/HiTL JSON 열기</span>
+                      <input
+                        type="file"
+                        accept=".json,application/json"
+                        onChange={(e) => {
+                          handleImportSeedJson(e);
+                          setActiveTab('analysis');
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                    <button
+                      onClick={handleExportGoldenJson}
+                      disabled={!reportData.imageMetadata.width}
+                      className="flex items-center space-x-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>골든 JSON 내보내기</span>
+                    </button>
+                    <button
+                      onClick={handleSaveGoldenToServer}
+                      disabled={!reportData.imageMetadata.width}
+                      className="flex items-center space-x-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Dental_000 HiTL 서버 저장</span>
+                    </button>
+                  </div>
+
+                  {statusNotice && (
+                    <div className="flex items-center space-x-2 p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-emerald-300 text-xs">
+                      <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-400" />
+                      <span>{statusNotice}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 space-y-3">
+                  <h3 className="text-sm font-semibold text-white">진단 상태 및 해시 무결성 로그 (Debug Inspector)</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+                    <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">
+                      <div className="text-slate-500 mb-1">Uploaded File SHA-256</div>
+                      <div className="break-all">{uploadedFileHash || '없음'}</div>
+                    </div>
+                    <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">
+                      <div className="text-slate-500 mb-1">Report Metadata SHA-256 / Preprocessing</div>
+                      <div className="break-all">{reportSha256 || '없음'}</div>
+                      <div className="text-sky-400 mt-1">{reportData.imageMetadata.preprocessing_id || '-'}</div>
+                    </div>
+                  </div>
+                  <details className="bg-slate-900 border border-slate-800 rounded-lg p-3 text-xs text-slate-300">
+                    <summary className="cursor-pointer font-semibold text-slate-200">
+                      moduleExecutionStatus &amp; periodontalRiskAssessment JSON 보기
+                    </summary>
+                    <pre className="mt-2 overflow-x-auto text-[11px] text-slate-400 max-h-64">
+                      {JSON.stringify(
+                        {
+                          moduleExecutionStatus: reportData.findings?.moduleExecutionStatus || null,
+                          periodontalRiskAssessment: perioRisk || null,
+                        },
+                        null,
+                        2
+                      )}
+                    </pre>
+                  </details>
                 </div>
               </div>
             )}
