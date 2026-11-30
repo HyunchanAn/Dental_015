@@ -75,6 +75,8 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
   const [actualHash, setActualHash] = useState<string | null>(null);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
+  const [hoveredToothIndex, setHoveredToothIndex] = useState<number | null>(null);
+  const loadedImageRef = useRef<{ src: string; img: HTMLImageElement } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -245,9 +247,38 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
     onSelectTarget?.(null);
   };
 
+  const findHoveredToothIndex = (nx: number, ny: number): number | null => {
+    const teethList = reportData.findings.teeth || [];
+    let bestIdx: number | null = null;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < teethList.length; i++) {
+      const t = teethList[i];
+      if (nx >= t.x && nx <= t.x + t.w && ny >= t.y && ny <= t.y + t.h) {
+        const cx = t.x + t.w / 2;
+        const cy = t.y + t.h / 2;
+        const distSq = (nx - cx) * (nx - cx) + (ny - cy) * (ny - cy);
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          bestIdx = i;
+        }
+      }
+    }
+    return bestIdx;
+  };
+
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!dragState) return;
     const pt = clientEventToNorm(e);
+    if (!dragState) {
+      if (!pt) {
+        if (hoveredToothIndex !== null) setHoveredToothIndex(null);
+        return;
+      }
+      const nextHovered = findHoveredToothIndex(pt.nx, pt.ny);
+      if (nextHovered !== hoveredToothIndex) {
+        setHoveredToothIndex(nextHovered);
+      }
+      return;
+    }
     if (!pt) return;
     const { nx, ny } = pt;
     const dx = nx - dragState.startNormX;
@@ -300,6 +331,13 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
       }
     }
     setDragState(null);
+  };
+
+  const handleMouseLeave = () => {
+    if (hoveredToothIndex !== null) {
+      setHoveredToothIndex(null);
+    }
+    handleMouseUp();
   };
 
   useEffect(() => {
@@ -432,308 +470,398 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
         }
       });
 
-      // 0. Render Detected Teeth (Dental_008) + Polygon Contours + Per-Tooth Restoration Tags (Dental_013)
-      if (reportData.findings.teeth) {
-        reportData.findings.teeth.forEach((tooth, idx) => {
-          const vx = offsetX + tooth.x * drawWidth;
-          const vy = offsetY + tooth.y * drawHeight;
-          const vw = tooth.w * drawWidth;
-          const vh = tooth.h * drawHeight;
-          const isSuper = Boolean(tooth.isSupernumerary || [19, 29, 39, 49].includes(tooth.toothNumber));
-          const isSelected = Boolean(hitlEditMode && selectedTarget?.kind === 'tooth' && selectedTarget.index === idx);
+      const hoveredTooth =
+        hoveredToothIndex !== null ? (reportData.findings.teeth || [])[hoveredToothIndex] ?? null : null;
+      const isHoverActive = Boolean(hoveredTooth);
 
-          // Optional segmentation polygon contour
-          if (Array.isArray(tooth.polygon) && tooth.polygon.length >= 3) {
+      const isPointInHoveredTooth = (px: number, py: number): boolean => {
+        if (!hoveredTooth) return false;
+        return (
+          px >= hoveredTooth.x &&
+          px <= hoveredTooth.x + hoveredTooth.w &&
+          py >= hoveredTooth.y &&
+          py <= hoveredTooth.y + hoveredTooth.h
+        );
+      };
+
+      const isItemFocused = (
+        toothNum?: number | null,
+        box?: { x: number; y: number; w: number; h: number }
+      ): boolean => {
+        if (!hoveredTooth) return true;
+        if (toothNum != null && hoveredTooth.toothNumber != null) {
+          return toothNum === hoveredTooth.toothNumber;
+        }
+        if (box) {
+          return isPointInHoveredTooth(box.x + box.w / 2, box.y + box.h / 2);
+        }
+        return false;
+      };
+
+      const isPolyFocused = (
+        toothNum?: number | null,
+        points?: Array<{ x: number; y: number }>
+      ): boolean => {
+        if (!hoveredTooth) return true;
+        if (toothNum != null && hoveredTooth.toothNumber != null) {
+          return toothNum === hoveredTooth.toothNumber;
+        }
+        if (points && points.length > 0) {
+          const cx = points.reduce((acc, p) => acc + p.x, 0) / points.length;
+          const cy = points.reduce((acc, p) => acc + p.y, 0) / points.length;
+          return isPointInHoveredTooth(cx, cy);
+        }
+        return false;
+      };
+
+      const renderLayerPass = (pass: 'all' | 'background' | 'foreground') => {
+        const shouldDraw = (focused: boolean) =>
+          pass === 'all' || (pass === 'foreground' && focused) || (pass === 'background' && !focused);
+        const showLabels = pass !== 'background';
+
+        ctx.save();
+        ctx.globalAlpha = pass === 'background' ? 0.14 : 1.0;
+
+        // 0. Render Detected Teeth (Dental_008) + Polygon Contours + Per-Tooth Restoration Tags (Dental_013)
+        if (reportData.findings.teeth) {
+          reportData.findings.teeth.forEach((tooth, idx) => {
+            const isFocused = !hoveredTooth || idx === hoveredToothIndex;
+            if (!shouldDraw(isFocused)) return;
+
+            const vx = offsetX + tooth.x * drawWidth;
+            const vy = offsetY + tooth.y * drawHeight;
+            const vw = tooth.w * drawWidth;
+            const vh = tooth.h * drawHeight;
+            const isSuper = Boolean(tooth.isSupernumerary || [19, 29, 39, 49].includes(tooth.toothNumber));
+            const isSelected = Boolean(hitlEditMode && selectedTarget?.kind === 'tooth' && selectedTarget.index === idx);
+            const isHoveredTooth = Boolean(hoveredTooth && idx === hoveredToothIndex);
+
+            // Optional segmentation polygon contour
+            if (Array.isArray(tooth.polygon) && tooth.polygon.length >= 3) {
+              ctx.beginPath();
+              ctx.setLineDash([]);
+              ctx.strokeStyle = isSelected || isHoveredTooth ? 'rgba(34, 211, 238, 0.95)' : 'rgba(16, 185, 129, 0.45)';
+              ctx.lineWidth = isSelected || isHoveredTooth ? 2.2 : 1.0;
+              tooth.polygon.forEach((pt, pIdx) => {
+                const px = offsetX + pt.x * drawWidth;
+                const py = offsetY + pt.y * drawHeight;
+                if (pIdx === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              });
+              ctx.closePath();
+              ctx.stroke();
+            }
+
             ctx.beginPath();
-            ctx.setLineDash([]);
-            ctx.strokeStyle = isSelected ? 'rgba(34, 211, 238, 0.95)' : 'rgba(16, 185, 129, 0.45)';
-            ctx.lineWidth = isSelected ? 2.0 : 1.0;
-            tooth.polygon.forEach((pt, pIdx) => {
-              const px = offsetX + pt.x * drawWidth;
-              const py = offsetY + pt.y * drawHeight;
-              if (pIdx === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
-            });
-            ctx.closePath();
-            ctx.stroke();
-          }
+            if (isSelected) {
+              ctx.setLineDash([]);
+              ctx.strokeStyle = '#22d3ee';
+              ctx.lineWidth = 2.6;
+              ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
+            } else if (isHoveredTooth) {
+              ctx.setLineDash([]);
+              ctx.strokeStyle = '#38bdf8';
+              ctx.lineWidth = 2.4;
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+            } else if (isSuper) {
+              ctx.setLineDash([4, 2]);
+              ctx.strokeStyle = 'rgba(139, 92, 246, 0.90)';
+              ctx.lineWidth = 1.8;
+              ctx.fillStyle = 'rgba(139, 92, 246, 0.14)';
+            } else if (tooth.uncertain) {
+              ctx.setLineDash([3, 3]);
+              ctx.strokeStyle = 'rgba(234, 179, 8, 0.85)';
+              ctx.lineWidth = 1.5;
+              ctx.fillStyle = 'rgba(234, 179, 8, 0.08)';
+            } else if (tooth.clinicianCorrected) {
+              ctx.setLineDash([]);
+              ctx.strokeStyle = 'rgba(56, 189, 248, 0.90)';
+              ctx.lineWidth = 1.8;
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.10)';
+            } else {
+              ctx.setLineDash([]);
+              ctx.strokeStyle = 'rgba(16, 185, 129, 0.55)';
+              ctx.lineWidth = 1.2;
+              ctx.fillStyle = 'rgba(16, 185, 129, 0.05)';
+            }
+            ctx.strokeRect(vx, vy, vw, vh);
+            ctx.fillRect(vx, vy, vw, vh);
+
+            if (isSelected) {
+              ctx.fillStyle = '#22d3ee';
+              ctx.fillRect(vx + vw - 5, vy + vh - 5, 10, 10);
+            }
+
+            if (showLabels) {
+              const mergedTags = new Set<string>(tooth.restorationTags || []);
+              const mappedSet = toothRestMap[tooth.toothNumber];
+              if (mappedSet) {
+                mappedSet.forEach((tg) => mergedTags.add(tg));
+              }
+              const shortTags = [...mergedTags].map((tg) => SHORT_REST_ABBR[tg] || tg).join('+');
+
+              ctx.setLineDash([]);
+              const isUpper =
+                (tooth.toothNumber >= 11 && tooth.toothNumber <= 29) ||
+                (tooth.toothNumber >= 51 && tooth.toothNumber <= 65);
+              const badgeY = isUpper ? Math.max(offsetY, vy - 16) : Math.min(offsetY + drawHeight - 16, vy + vh);
+              const baseFdiText = isSuper
+                ? `SN #${tooth.toothNumber}`
+                : tooth.uncertain
+                ? `?#${tooth.toothNumber}`
+                : tooth.clinicianCorrected
+                ? `*#${tooth.toothNumber}`
+                : `#${tooth.toothNumber}`;
+              const badgeText = shortTags ? `${baseFdiText} [${shortTags}]` : baseFdiText;
+
+              ctx.font = 'bold 11px sans-serif';
+              const textW = ctx.measureText(badgeText).width;
+              ctx.fillStyle = isSelected
+                ? 'rgba(8, 145, 178, 0.96)'
+                : isHoveredTooth
+                ? 'rgba(2, 132, 199, 0.96)'
+                : isSuper
+                ? 'rgba(124, 58, 237, 0.92)'
+                : tooth.uncertain
+                ? 'rgba(202, 138, 4, 0.9)'
+                : tooth.clinicianCorrected
+                ? 'rgba(2, 132, 199, 0.92)'
+                : mergedTags.size > 0
+                ? 'rgba(13, 148, 136, 0.92)'
+                : 'rgba(5, 150, 105, 0.85)';
+              ctx.fillRect(vx, badgeY, textW + 6, 15);
+              ctx.fillStyle = '#ffffff';
+              ctx.fillText(badgeText, vx + 3, badgeY + 11);
+            }
+          });
+        }
+
+        // 1. Render Restorations (Dental_013)
+        if (reportData.findings.restorations) {
+          reportData.findings.restorations.forEach((item) => {
+            if (!shouldDraw(isItemFocused(item.toothNumber, item))) return;
+            const vx = offsetX + item.x * drawWidth;
+            const vy = offsetY + item.y * drawHeight;
+            const vw = item.w * drawWidth;
+            const vh = item.h * drawHeight;
+
+            ctx.beginPath();
+            ctx.setLineDash([4, 2]);
+            ctx.strokeStyle = '#14b8a6';
+            ctx.lineWidth = 2.0;
+            ctx.fillStyle = 'rgba(20, 184, 166, 0.20)';
+            ctx.strokeRect(vx, vy, vw, vh);
+            ctx.fillRect(vx, vy, vw, vh);
+
+            if (showLabels) {
+              ctx.setLineDash([]);
+              const restLabel = item.type && item.type !== 'Restoration' ? item.type : 'Restored';
+              const tag = item.toothNumber ? `#${item.toothNumber} ${restLabel}` : restLabel;
+              ctx.font = 'bold 11px sans-serif';
+              const textW = ctx.measureText(tag).width;
+              ctx.fillStyle = '#0d9488';
+              ctx.fillRect(vx, vy > 18 ? vy - 18 : vy, textW + 8, 16);
+              ctx.fillStyle = '#ffffff';
+              ctx.fillText(tag, vx + 4, vy > 18 ? vy - 5 : vy + 12);
+            }
+          });
+        }
+
+        // 2. Render Impacted Teeth (Dental_009)
+        if (reportData.findings.impactedTeeth) {
+          reportData.findings.impactedTeeth.forEach((imp) => {
+            if (!shouldDraw(isItemFocused(imp.toothNumber, imp))) return;
+            const vx = offsetX + imp.x * drawWidth;
+            const vy = offsetY + imp.y * drawHeight;
+            const vw = imp.w * drawWidth;
+            const vh = imp.h * drawHeight;
+
+            ctx.beginPath();
+            ctx.setLineDash([5, 3]);
+            ctx.strokeStyle = '#ec4899';
+            ctx.lineWidth = 2.2;
+            ctx.fillStyle = 'rgba(236, 72, 153, 0.22)';
+            ctx.strokeRect(vx, vy, vw, vh);
+            ctx.fillRect(vx, vy, vw, vh);
+
+            if (showLabels) {
+              ctx.setLineDash([]);
+              const tag = `Impacted #${imp.toothNumber} (${imp.wintersClass})`;
+              ctx.font = 'bold 11px sans-serif';
+              const textW = ctx.measureText(tag).width;
+              ctx.fillStyle = '#db2777';
+              ctx.fillRect(vx, vy > 18 ? vy - 18 : vy, textW + 8, 16);
+              ctx.fillStyle = '#ffffff';
+              ctx.fillText(tag, vx + 4, vy > 18 ? vy - 5 : vy + 12);
+            }
+          });
+        }
+
+        const drawBBox = (
+          box: NormalizedBBox,
+          defaultColor: string,
+          labelPrefix: string,
+          isSelectedBox: boolean = false
+        ) => {
+          const conf = box.confidence;
+          const isHighConf = box.clinicianCorrected
+            ? true
+            : box.clinicalStatus
+            ? box.clinicalStatus === 'DEFINITE'
+            : conf >= 0.45;
+          const isSuspected =
+            !isHighConf &&
+            (box.clinicalStatus ? box.clinicalStatus === 'REVIEW_REQUIRED' : conf >= 0.25);
+
+          // Hide sub-threshold (< 0.25) boxes completely and hide suspected boxes when toggle is off
+          if (!isHighConf && !isSuspected && !hitlEditMode) return;
+          if (isSuspected && !showSuspected && !hitlEditMode) return;
+
+          const vx = offsetX + box.x * drawWidth;
+          const vy = offsetY + box.y * drawHeight;
+          const vw = box.w * drawWidth;
+          const vh = box.h * drawHeight;
 
           ctx.beginPath();
-          if (isSelected) {
+          if (isSelectedBox) {
             ctx.setLineDash([]);
             ctx.strokeStyle = '#22d3ee';
-            ctx.lineWidth = 2.6;
-            ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
-          } else if (isSuper) {
-            ctx.setLineDash([4, 2]);
-            ctx.strokeStyle = 'rgba(139, 92, 246, 0.90)';
-            ctx.lineWidth = 1.8;
-            ctx.fillStyle = 'rgba(139, 92, 246, 0.14)';
-          } else if (tooth.uncertain) {
-            ctx.setLineDash([3, 3]);
-            ctx.strokeStyle = 'rgba(234, 179, 8, 0.85)';
-            ctx.lineWidth = 1.5;
-            ctx.fillStyle = 'rgba(234, 179, 8, 0.08)';
-          } else if (tooth.clinicianCorrected) {
+            ctx.lineWidth = 2.8;
+            ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
+          } else if (isHighConf) {
             ctx.setLineDash([]);
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.90)';
-            ctx.lineWidth = 1.8;
-            ctx.fillStyle = 'rgba(56, 189, 248, 0.10)';
+            ctx.strokeStyle = defaultColor;
+            ctx.lineWidth = 2.5;
+            ctx.fillStyle = `${defaultColor}26`;
           } else {
-            ctx.setLineDash([]);
-            ctx.strokeStyle = 'rgba(16, 185, 129, 0.55)';
-            ctx.lineWidth = 1.2;
-            ctx.fillStyle = 'rgba(16, 185, 129, 0.05)';
+            ctx.setLineDash([6, 4]);
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 1.5;
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.15)';
           }
+
           ctx.strokeRect(vx, vy, vw, vh);
           ctx.fillRect(vx, vy, vw, vh);
 
-          if (isSelected) {
+          if (isSelectedBox) {
             ctx.fillStyle = '#22d3ee';
             ctx.fillRect(vx + vw - 5, vy + vh - 5, 10, 10);
           }
 
-          const mergedTags = new Set<string>(tooth.restorationTags || []);
-          const mappedSet = toothRestMap[tooth.toothNumber];
-          if (mappedSet) {
-            mappedSet.forEach((tg) => mergedTags.add(tg));
+          if (showLabels) {
+            ctx.setLineDash([]);
+            const confPercent = (conf * 100).toFixed(0);
+            const tagText = box.clinicianCorrected
+              ? `*${labelPrefix}`
+              : isHighConf
+              ? `${labelPrefix} ${confPercent}%`
+              : `Suspected ${confPercent}%`;
+
+            ctx.font = 'bold 12px sans-serif';
+            const textWidth = ctx.measureText(tagText).width;
+
+            ctx.fillStyle = isSelectedBox ? '#0891b2' : isHighConf ? defaultColor : '#f59e0b';
+            ctx.fillRect(vx, vy > 20 ? vy - 20 : vy, textWidth + 10, 18);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(tagText, vx + 5, vy > 20 ? vy - 6 : vy + 13);
           }
-          const shortTags = [...mergedTags].map((tg) => SHORT_REST_ABBR[tg] || tg).join('+');
+        };
 
-          ctx.setLineDash([]);
-          const isUpper = (tooth.toothNumber >= 11 && tooth.toothNumber <= 29) || (tooth.toothNumber >= 51 && tooth.toothNumber <= 65);
-          const badgeY = isUpper ? Math.max(offsetY, vy - 16) : Math.min(offsetY + drawHeight - 16, vy + vh);
-          const baseFdiText = isSuper
-            ? `SN #${tooth.toothNumber}`
-            : tooth.uncertain
-            ? `?#${tooth.toothNumber}`
-            : tooth.clinicianCorrected
-            ? `*#${tooth.toothNumber}`
-            : `#${tooth.toothNumber}`;
-          const badgeText = shortTags ? `${baseFdiText} [${shortTags}]` : baseFdiText;
-
-          ctx.font = 'bold 11px sans-serif';
-          const textW = ctx.measureText(badgeText).width;
-          ctx.fillStyle = isSelected
-            ? 'rgba(8, 145, 178, 0.96)'
-            : isSuper
-            ? 'rgba(124, 58, 237, 0.92)'
-            : tooth.uncertain
-            ? 'rgba(202, 138, 4, 0.9)'
-            : tooth.clinicianCorrected
-            ? 'rgba(2, 132, 199, 0.92)'
-            : mergedTags.size > 0
-            ? 'rgba(13, 148, 136, 0.92)'
-            : 'rgba(5, 150, 105, 0.85)';
-          ctx.fillRect(vx, badgeY, textW + 6, 15);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(badgeText, vx + 3, badgeY + 11);
-        });
-      }
-
-      // 1. Render Restorations (Dental_013)
-      if (reportData.findings.restorations) {
-        reportData.findings.restorations.forEach((item) => {
-          const vx = offsetX + item.x * drawWidth;
-          const vy = offsetY + item.y * drawHeight;
-          const vw = item.w * drawWidth;
-          const vh = item.h * drawHeight;
-
-          ctx.beginPath();
-          ctx.setLineDash([4, 2]);
-          ctx.strokeStyle = '#14b8a6';
-          ctx.lineWidth = 2.0;
-          ctx.fillStyle = 'rgba(20, 184, 166, 0.20)';
-          ctx.strokeRect(vx, vy, vw, vh);
-          ctx.fillRect(vx, vy, vw, vh);
-
-          ctx.setLineDash([]);
-          const restLabel = item.type && item.type !== 'Restoration' ? item.type : 'Restored';
-          const tag = item.toothNumber ? `#${item.toothNumber} ${restLabel}` : restLabel;
-          ctx.font = 'bold 11px sans-serif';
-          const textW = ctx.measureText(tag).width;
-          ctx.fillStyle = '#0d9488';
-          ctx.fillRect(vx, vy > 18 ? vy - 18 : vy, textW + 8, 16);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(tag, vx + 4, vy > 18 ? vy - 5 : vy + 12);
-        });
-      }
-
-      // 2. Render Impacted Teeth (Dental_009)
-      if (reportData.findings.impactedTeeth) {
-        reportData.findings.impactedTeeth.forEach((imp) => {
-          const vx = offsetX + imp.x * drawWidth;
-          const vy = offsetY + imp.y * drawHeight;
-          const vw = imp.w * drawWidth;
-          const vh = imp.h * drawHeight;
-
-          ctx.beginPath();
-          ctx.setLineDash([5, 3]);
-          ctx.strokeStyle = '#ec4899';
-          ctx.lineWidth = 2.2;
-          ctx.fillStyle = 'rgba(236, 72, 153, 0.22)';
-          ctx.strokeRect(vx, vy, vw, vh);
-          ctx.fillRect(vx, vy, vw, vh);
-
-          ctx.setLineDash([]);
-          const tag = `Impacted #${imp.toothNumber} (${imp.wintersClass})`;
-          ctx.font = 'bold 11px sans-serif';
-          const textW = ctx.measureText(tag).width;
-          ctx.fillStyle = '#db2777';
-          ctx.fillRect(vx, vy > 18 ? vy - 18 : vy, textW + 8, 16);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(tag, vx + 4, vy > 18 ? vy - 5 : vy + 12);
-        });
-      }
-
-      const drawBBox = (
-        box: NormalizedBBox,
-        defaultColor: string,
-        labelPrefix: string,
-        isSelectedBox: boolean = false
-      ) => {
-        const conf = box.confidence;
-        const isHighConf = box.clinicianCorrected
-          ? true
-          : box.clinicalStatus
-          ? box.clinicalStatus === 'DEFINITE'
-          : conf >= 0.45;
-        const isSuspected =
-          !isHighConf &&
-          (box.clinicalStatus ? box.clinicalStatus === 'REVIEW_REQUIRED' : conf >= 0.25);
-
-        // Hide sub-threshold (< 0.25) boxes completely and hide suspected boxes when toggle is off
-        if (!isHighConf && !isSuspected && !hitlEditMode) return;
-        if (isSuspected && !showSuspected && !hitlEditMode) return;
-
-        const vx = offsetX + box.x * drawWidth;
-        const vy = offsetY + box.y * drawHeight;
-        const vw = box.w * drawWidth;
-        const vh = box.h * drawHeight;
-
-        ctx.beginPath();
-        if (isSelectedBox) {
-          ctx.setLineDash([]);
-          ctx.strokeStyle = '#22d3ee';
-          ctx.lineWidth = 2.8;
-          ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
-        } else if (isHighConf) {
-          ctx.setLineDash([]);
-          ctx.strokeStyle = defaultColor;
-          ctx.lineWidth = 2.5;
-          ctx.fillStyle = `${defaultColor}26`;
-        } else {
-          ctx.setLineDash([6, 4]);
-          ctx.strokeStyle = '#f59e0b';
-          ctx.lineWidth = 1.5;
-          ctx.fillStyle = 'rgba(245, 158, 11, 0.15)';
+        // 3. Render Caries (Dental_002)
+        if (reportData.findings.caries) {
+          reportData.findings.caries.forEach((box, idx) => {
+            if (!shouldDraw(isItemFocused(box.toothNumber, box))) return;
+            const isSel = Boolean(hitlEditMode && selectedTarget?.kind === 'caries' && selectedTarget.index === idx);
+            drawBBox(box, '#f43f5e', box.toothNumber ? `#${box.toothNumber} Caries` : 'Caries', isSel);
+          });
         }
 
-        ctx.strokeRect(vx, vy, vw, vh);
-        ctx.fillRect(vx, vy, vw, vh);
-
-        if (isSelectedBox) {
-          ctx.fillStyle = '#22d3ee';
-          ctx.fillRect(vx + vw - 5, vy + vh - 5, 10, 10);
+        // 4. Render Periapical Lesions (Dental_012) with optional RCT tag
+        if (reportData.findings.periapicalLesions) {
+          reportData.findings.periapicalLesions.forEach((box) => {
+            if (!shouldDraw(isItemFocused(box.toothNumber, box))) return;
+            const rctSuffix = box.rctAssociated ? ' (RCT)' : '';
+            drawBBox(
+              box,
+              '#a855f7',
+              box.toothNumber ? `#${box.toothNumber} Periapical${rctSuffix}` : `Periapical${rctSuffix}`
+            );
+          });
         }
 
-        ctx.setLineDash([]);
-        const confPercent = (conf * 100).toFixed(0);
-        const tagText = box.clinicianCorrected
-          ? `*${labelPrefix}`
-          : isHighConf
-          ? `${labelPrefix} ${confPercent}%`
-          : `Suspected ${confPercent}%`;
+        // 5. Render Bone Loss Polygons (Dental_003)
+        if (reportData.findings.boneLoss) {
+          reportData.findings.boneLoss.forEach((poly) => {
+            if (poly.points.length === 0) return;
+            if (!shouldDraw(isPolyFocused(poly.toothNumber, poly.points))) return;
+            const isHighConf = poly.confidence >= 0.45;
+            const isSuspected = poly.confidence >= 0.25 && poly.confidence < 0.45;
 
-        ctx.font = 'bold 12px sans-serif';
-        const textWidth = ctx.measureText(tagText).width;
+            if (!isHighConf && !isSuspected) return;
+            if (isSuspected && !showSuspected) return;
 
-        ctx.fillStyle = isSelectedBox ? '#0891b2' : isHighConf ? defaultColor : '#f59e0b';
-        ctx.fillRect(vx, vy > 20 ? vy - 20 : vy, textWidth + 10, 18);
+            ctx.beginPath();
+            if (isHighConf) {
+              ctx.setLineDash([]);
+              ctx.strokeStyle = '#3b82f6';
+              ctx.lineWidth = 2;
+            } else {
+              ctx.setLineDash([4, 4]);
+              ctx.strokeStyle = '#60a5fa';
+              ctx.lineWidth = 1.5;
+            }
 
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(tagText, vx + 5, vy > 20 ? vy - 6 : vy + 13);
+            let minX = Infinity;
+            let minY = Infinity;
+
+            poly.points.forEach((pt, idx) => {
+              const px = offsetX + pt.x * drawWidth;
+              const py = offsetY + pt.y * drawHeight;
+              if (px < minX) minX = px;
+              if (py < minY) minY = py;
+              if (idx === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            });
+            ctx.closePath();
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(59, 130, 246, 0.15)';
+            ctx.fill();
+
+            if (showLabels) {
+              ctx.setLineDash([]);
+              const confPercent = (poly.confidence * 100).toFixed(0);
+              const rblSuffix = poly.rblPercent != null ? ` ${poly.rblPercent.toFixed(0)}%` : '';
+              const tagText = isHighConf
+                ? poly.toothNumber
+                  ? `#${poly.toothNumber} RBL${rblSuffix}`
+                  : `BoneLoss ${confPercent}%`
+                : poly.toothNumber
+                ? `Suspected #${poly.toothNumber}`
+                : `Suspected ${confPercent}%`;
+
+              ctx.font = 'bold 12px sans-serif';
+              const textWidth = ctx.measureText(tagText).width;
+
+              ctx.fillStyle = isHighConf ? '#3b82f6' : '#f59e0b';
+              const badgeY = minY > 20 ? minY - 20 : minY;
+              ctx.fillRect(minX, badgeY, textWidth + 10, 18);
+
+              ctx.fillStyle = '#ffffff';
+              ctx.fillText(tagText, minX + 5, badgeY + 13);
+            }
+          });
+        }
+
+        ctx.restore();
       };
 
-      // 3. Render Caries (Dental_002)
-      if (reportData.findings.caries) {
-        reportData.findings.caries.forEach((box, idx) => {
-          const isSel = Boolean(hitlEditMode && selectedTarget?.kind === 'caries' && selectedTarget.index === idx);
-          drawBBox(box, '#f43f5e', box.toothNumber ? `#${box.toothNumber} Caries` : 'Caries', isSel);
-        });
-      }
-
-      // 4. Render Periapical Lesions (Dental_012) with optional RCT tag
-      if (reportData.findings.periapicalLesions) {
-        reportData.findings.periapicalLesions.forEach((box) => {
-          const rctSuffix = box.rctAssociated ? ' (RCT)' : '';
-          drawBBox(
-            box,
-            '#a855f7',
-            box.toothNumber ? `#${box.toothNumber} Periapical${rctSuffix}` : `Periapical${rctSuffix}`
-          );
-        });
-      }
-
-      // 5. Render Bone Loss Polygons (Dental_003)
-      if (reportData.findings.boneLoss) {
-        reportData.findings.boneLoss.forEach((poly) => {
-          if (poly.points.length === 0) return;
-          const isHighConf = poly.confidence >= 0.45;
-          const isSuspected = poly.confidence >= 0.25 && poly.confidence < 0.45;
-
-          if (!isHighConf && !isSuspected) return;
-          if (isSuspected && !showSuspected) return;
-
-          ctx.beginPath();
-          if (isHighConf) {
-            ctx.setLineDash([]);
-            ctx.strokeStyle = '#3b82f6';
-            ctx.lineWidth = 2;
-          } else {
-            ctx.setLineDash([4, 4]);
-            ctx.strokeStyle = '#60a5fa';
-            ctx.lineWidth = 1.5;
-          }
-
-          let minX = Infinity;
-          let minY = Infinity;
-
-          poly.points.forEach((pt, idx) => {
-            const px = offsetX + pt.x * drawWidth;
-            const py = offsetY + pt.y * drawHeight;
-            if (px < minX) minX = px;
-            if (py < minY) minY = py;
-            if (idx === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          });
-          ctx.closePath();
-          ctx.stroke();
-
-          ctx.fillStyle = 'rgba(59, 130, 246, 0.15)';
-          ctx.fill();
-
-          ctx.setLineDash([]);
-          const confPercent = (poly.confidence * 100).toFixed(0);
-          const rblSuffix = poly.rblPercent != null ? ` ${poly.rblPercent.toFixed(0)}%` : '';
-          const tagText = isHighConf
-            ? poly.toothNumber
-              ? `#${poly.toothNumber} RBL${rblSuffix}`
-              : `BoneLoss ${confPercent}%`
-            : poly.toothNumber
-            ? `Suspected #${poly.toothNumber}`
-            : `Suspected ${confPercent}%`;
-
-          ctx.font = 'bold 12px sans-serif';
-          const textWidth = ctx.measureText(tagText).width;
-
-          ctx.fillStyle = isHighConf ? '#3b82f6' : '#f59e0b';
-          const badgeY = minY > 20 ? minY - 20 : minY;
-          ctx.fillRect(minX, badgeY, textWidth + 10, 18);
-
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(tagText, minX + 5, badgeY + 13);
-        });
+      if (isHoverActive) {
+        renderLayerPass('background');
+        renderLayerPass('foreground');
+      } else {
+        renderLayerPass('all');
       }
 
       // 6. Render active rubberband box during HiTL add_tooth / add_caries drawing
@@ -828,20 +956,27 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
 
     const activeSrc = blobUrl || imageUrl;
     if (activeSrc) {
-      const img = new Image();
-      img.onload = () => {
-        if (!isMounted) return;
-        drawWithLetterbox(img);
-      };
-      img.onerror = () => {
-        if (!isMounted) return;
-        drawPlaceholderGrid();
-      };
-      img.src = activeSrc;
-      if (img.complete) {
-        drawWithLetterbox(img);
+      if (loadedImageRef.current && loadedImageRef.current.src === activeSrc && loadedImageRef.current.img.complete) {
+        drawWithLetterbox(loadedImageRef.current.img);
+      } else {
+        const img = new Image();
+        img.onload = () => {
+          if (!isMounted) return;
+          loadedImageRef.current = { src: activeSrc, img };
+          drawWithLetterbox(img);
+        };
+        img.onerror = () => {
+          if (!isMounted) return;
+          drawPlaceholderGrid();
+        };
+        img.src = activeSrc;
+        if (img.complete) {
+          loadedImageRef.current = { src: activeSrc, img };
+          drawWithLetterbox(img);
+        }
       }
     } else {
+      loadedImageRef.current = null;
       drawPlaceholderGrid();
     }
 
@@ -861,6 +996,7 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
     hitlTool,
     selectedTarget,
     dragState,
+    hoveredToothIndex,
   ]);
 
   return (
@@ -941,7 +1077,7 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
+          onMouseLeave={handleMouseLeave}
           className={`w-full h-full ${hitlEditMode ? 'cursor-crosshair' : 'cursor-default'}`}
         />
       </div>
