@@ -9,6 +9,7 @@ import {
   Loader2,
   Play,
   RotateCcw,
+  Ruler,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -145,6 +146,26 @@ const buildDemoLongitudinalPair = (): LongitudinalCompareResponse => {
   const priority = { WORSENED: 0, MIXED: 1, TREATED: 2, STABLE: 3 };
   toothChanges.sort((a, b) => priority[a.status] - priority[b.status] || a.toothNumber - b.toothNumber);
 
+  const metaW = followup.imageMetadata.width || 1170;
+  const firstMolars = [16, 26, 36, 46];
+  const anchorDetails = firstMolars
+    .map((fdi) => {
+      const t = (followup.findings.teeth || []).find((x) => x.toothNumber === fdi);
+      if (!t) return null;
+      const w2 = Math.round(t.w * metaW * 10) / 10;
+      const side: 'right' | 'left' = fdi === 16 || fdi === 46 ? 'right' : 'left';
+      const simulatedRatio = side === 'right' ? 1.04 : 1.02;
+      const w1 = Math.round((w2 / simulatedRatio) * 10) / 10;
+      return {
+        toothNumber: fdi,
+        t1WidthPx: w1,
+        t2WidthPx: w2,
+        scaleRatio: simulatedRatio,
+        side,
+      };
+    })
+    .filter((d): d is NonNullable<typeof d> => d !== null);
+
   return {
     baselineReport: baseline,
     followupReport: followup,
@@ -152,6 +173,18 @@ const buildDemoLongitudinalPair = (): LongitudinalCompareResponse => {
       schemaVersion: 'dental_core.longitudinal_compare.v1',
       baselineLabel: '2023-05 (T1 데모)',
       followupLabel: '2026-12 (T2 데모)',
+      calibration: {
+        anchorType: anchorDetails.length > 0 ? 'first_molar' : 'unavailable',
+        anchorTeeth: anchorDetails.map((d) => d.toothNumber),
+        horizontalScaleRatio: anchorDetails.length > 0 ? 1.03 : null,
+        rightScaleRatio: 1.04,
+        leftScaleRatio: 1.02,
+        lrAsymmetryPercent: 1.9,
+        qcStatus: anchorDetails.length > 0 ? 'CALIBRATED' : 'UNAVAILABLE',
+        qcMessage:
+          '제1대구치 근원심 폭 기준 상대 수평 확대율 1.03x 보정 정상, 좌우 비대칭 1.9% (초점층 정렬 양호 — DEMO 시뮬레이션).',
+        perAnchorDetails: anchorDetails,
+      },
       summary: {
         totalComparedTeeth: allTeeth.length,
         worsenedCount: toothChanges.filter((c) => c.status === 'WORSENED').length,
@@ -191,6 +224,7 @@ export const LongitudinalCompareView: React.FC<LongitudinalCompareViewProps> = (
   const [result, setResult] = useState<LongitudinalCompareResponse | null>(null);
   const [syncedFdi, setSyncedFdi] = useState<number | null>(null);
   const [showStableTeeth, setShowStableTeeth] = useState<boolean>(false);
+  const [showCalipers, setShowCalipers] = useState<boolean>(true);
 
   useEffect(() => {
     return () => {
@@ -466,6 +500,125 @@ export const LongitudinalCompareView: React.FC<LongitudinalCompareViewProps> = (
             </div>
           </div>
 
+          {/* First-Molar Mesiodistal Width Calibration & Focal Trough QC Panel */}
+          {result.comparison.calibration && (
+            <div
+              className={`rounded-2xl p-4 border space-y-3 ${
+                result.comparison.calibration.qcStatus === 'DISTORTION_WARNING'
+                  ? 'bg-amber-950/35 border-amber-600/60'
+                  : 'bg-slate-900 border-amber-500/30'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Ruler className="w-4 h-4 text-amber-400" />
+                  <span className="text-sm font-bold text-amber-200">
+                    제1대구치 근원심 폭(M-D) 상대 확대율 보정 및 초점층(Focal Trough) QC
+                  </span>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                      result.comparison.calibration.qcStatus === 'CALIBRATED'
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                        : result.comparison.calibration.qcStatus === 'DISTORTION_WARNING'
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                        : 'bg-slate-800 text-slate-400 border-slate-700'
+                    }`}
+                  >
+                    {result.comparison.calibration.qcStatus === 'CALIBRATED'
+                      ? '보정 정상 (CALIBRATED)'
+                      : result.comparison.calibration.qcStatus === 'DISTORTION_WARNING'
+                      ? '자세/확대 왜곡 주의 (QC)'
+                      : '기준치 없음'}
+                  </span>
+                </div>
+                <label className="flex items-center gap-1.5 text-xs text-amber-200/90 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showCalipers}
+                    onChange={(e) => setShowCalipers(e.target.checked)}
+                    className="rounded border-amber-600 bg-slate-950"
+                  />
+                  <span>캔버스에 황금색 근원심 캘리퍼 표시</span>
+                </label>
+              </div>
+
+              <p className="text-xs text-slate-300">{result.comparison.calibration.qcMessage}</p>
+
+              {result.comparison.calibration.perAnchorDetails.length > 0 && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 pt-1">
+                  {/* Left vs Right Magnification Balance Bar */}
+                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-400">좌우 수평 확대율 균형 (두부 회전 Yaw 검증)</span>
+                      <span className="font-mono text-amber-300 font-bold">
+                        비대칭 {result.comparison.calibration.lrAsymmetryPercent ?? 0}%
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <span className="w-16 text-slate-400">우측(#16/#46)</span>
+                        <div className="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-amber-400 rounded-full"
+                            style={{
+                              width: `${Math.min(100, Math.max(15, ((result.comparison.calibration.rightScaleRatio ?? 1) / 1.5) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                        <span className="w-12 text-right font-mono text-slate-200">
+                          {result.comparison.calibration.rightScaleRatio?.toFixed(2) ?? '-'}x
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <span className="w-16 text-slate-400">좌측(#26/#36)</span>
+                        <div className="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-sky-400 rounded-full"
+                            style={{
+                              width: `${Math.min(100, Math.max(15, ((result.comparison.calibration.leftScaleRatio ?? 1) / 1.5) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                        <span className="w-12 text-right font-mono text-slate-200">
+                          {result.comparison.calibration.leftScaleRatio?.toFixed(2) ?? '-'}x
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Per-Anchor Molar Cards */}
+                  <div className="lg:col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {result.comparison.calibration.perAnchorDetails.map((a) => (
+                      <div
+                        key={a.toothNumber}
+                        onMouseEnter={() => setSyncedFdi(a.toothNumber)}
+                        onMouseLeave={() => setSyncedFdi(null)}
+                        className={`bg-slate-950/70 border rounded-xl p-2.5 cursor-pointer transition ${
+                          syncedFdi === a.toothNumber
+                            ? 'border-amber-400 ring-1 ring-amber-400'
+                            : 'border-slate-800 hover:border-amber-500/50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-amber-300">#{a.toothNumber}</span>
+                          <span className="text-[10px] text-slate-400">
+                            {a.side === 'right' ? '우측' : '좌측'}
+                          </span>
+                        </div>
+                        <div className="text-sm font-mono font-bold text-slate-100 mt-1">
+                          {a.scaleRatio.toFixed(2)}x
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                          {a.t1WidthPx}px → {a.t2WidthPx}px
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Synchronized Side-by-Side / Stacked Canvases */}
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             <PanoramaCanvasViewer
@@ -477,6 +630,7 @@ export const LongitudinalCompareView: React.FC<LongitudinalCompareViewProps> = (
               externalHoveredToothNumber={syncedFdi}
               onHoverToothNumberChange={setSyncedFdi}
               titleOverride={`[T1 과거] ${result.comparison.baselineLabel}`}
+              calibrationAnchorTeeth={showCalipers ? result.comparison.calibration?.anchorTeeth || [] : []}
             />
             <PanoramaCanvasViewer
               imageUrl={followupUrl}
@@ -487,6 +641,7 @@ export const LongitudinalCompareView: React.FC<LongitudinalCompareViewProps> = (
               externalHoveredToothNumber={syncedFdi}
               onHoverToothNumberChange={setSyncedFdi}
               titleOverride={`[T2 현재] ${result.comparison.followupLabel}`}
+              calibrationAnchorTeeth={showCalipers ? result.comparison.calibration?.anchorTeeth || [] : []}
             />
           </div>
 

@@ -25,6 +25,7 @@ interface PanoramaCanvasViewerProps {
   externalHoveredToothNumber?: number | null;
   onHoverToothNumberChange?: (toothNumber: number | null) => void;
   titleOverride?: string;
+  calibrationAnchorTeeth?: number[];
 }
 
 type VerificationStatus = 'idle' | 'verifying' | 'verified' | 'mismatch' | 'error' | 'missing_metadata';
@@ -68,6 +69,7 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
   externalHoveredToothNumber = null,
   onHoverToothNumberChange,
   titleOverride,
+  calibrationAnchorTeeth = [],
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const transformRef = useRef<LetterboxTransform>({
@@ -883,6 +885,54 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
         renderLayerPass('all');
       }
 
+      // 5.5 Render mesiodistal width calibration calipers on anchor first molars (#16/#26/#36/#46)
+      if (calibrationAnchorTeeth.length > 0 && reportData.findings.teeth) {
+        const anchorSet = new Set(calibrationAnchorTeeth);
+        const metaW = reportData.imageMetadata.width || 1000;
+        ctx.save();
+        reportData.findings.teeth.forEach((tooth) => {
+          if (!anchorSet.has(tooth.toothNumber)) return;
+          const isFocused = !isHoverActive || tooth.toothNumber === hoveredTooth?.toothNumber;
+          ctx.globalAlpha = isFocused ? 0.98 : 0.35;
+
+          const vx = offsetX + tooth.x * drawWidth;
+          const vy = offsetY + tooth.y * drawHeight;
+          const vw = tooth.w * drawWidth;
+          const vh = tooth.h * drawHeight;
+          const midY = vy + vh * 0.5;
+
+          // Gold horizontal caliper line with end ticks
+          ctx.setLineDash([]);
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = isFocused ? 2.4 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(vx, midY);
+          ctx.lineTo(vx + vw, midY);
+          ctx.moveTo(vx, midY - 6);
+          ctx.lineTo(vx, midY + 6);
+          ctx.moveTo(vx + vw, midY - 6);
+          ctx.lineTo(vx + vw, midY + 6);
+          ctx.stroke();
+
+          if (isFocused) {
+            const widthPx = Math.round(tooth.w * metaW);
+            const caliperLabel = `M-D ${widthPx}px`;
+            ctx.font = 'bold 10px sans-serif';
+            const lw = ctx.measureText(caliperLabel).width;
+            const lx = vx + Math.max(0, (vw - (lw + 8)) / 2);
+            const ly = midY - 17;
+            ctx.fillStyle = 'rgba(120, 53, 15, 0.92)';
+            ctx.fillRect(lx, ly, lw + 8, 14);
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(lx, ly, lw + 8, 14);
+            ctx.fillStyle = '#fef3c7';
+            ctx.fillText(caliperLabel, lx + 4, ly + 10);
+          }
+        });
+        ctx.restore();
+      }
+
       // 6. Render active rubberband box during HiTL add_tooth / add_caries drawing
       if (dragState && dragState.action === 'draw_new') {
         const bx = offsetX + dragState.currentBox.x * drawWidth;
@@ -1017,6 +1067,7 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
     dragState,
     hoveredToothIndex,
     externalHoveredToothNumber,
+    calibrationAnchorTeeth,
   ]);
 
   return (

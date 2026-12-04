@@ -270,10 +270,31 @@ export interface LongitudinalToothChange {
   followup: LongitudinalToothSnapshot;
 }
 
+export interface LongitudinalAnchorDetail {
+  toothNumber: number;
+  t1WidthPx: number;
+  t2WidthPx: number;
+  scaleRatio: number;
+  side: 'right' | 'left';
+}
+
+export interface LongitudinalCalibration {
+  anchorType: 'first_molar' | 'fallback_molar_canine' | 'unavailable';
+  anchorTeeth: number[];
+  horizontalScaleRatio: number | null;
+  rightScaleRatio: number | null;
+  leftScaleRatio: number | null;
+  lrAsymmetryPercent: number | null;
+  qcStatus: 'CALIBRATED' | 'DISTORTION_WARNING' | 'UNAVAILABLE';
+  qcMessage: string;
+  perAnchorDetails: LongitudinalAnchorDetail[];
+}
+
 export interface LongitudinalComparison {
   schemaVersion: string;
   baselineLabel: string;
   followupLabel: string;
+  calibration?: LongitudinalCalibration;
   summary: {
     totalComparedTeeth: number;
     worsenedCount: number;
