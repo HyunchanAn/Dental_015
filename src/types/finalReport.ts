@@ -239,3 +239,59 @@ export interface PanoramaHiTLGoldenJson {
   }>;
   missing_fdi: number[];
 }
+
+export interface LongitudinalChangeEvent {
+  code: string;
+  severity: 'worsened' | 'treated' | 'info' | string;
+  label: string;
+  detail: string;
+}
+
+export interface LongitudinalToothSnapshot {
+  toothNumber: number;
+  present: boolean;
+  cariesCount: number;
+  cariesMaxConf: number;
+  periapicalCount: number;
+  periapicalMaxConf: number;
+  rblPercent: number | null;
+  lossMm: number | null;
+  restorations: string[];
+  impacted: boolean;
+  impactedClass?: string | null;
+}
+
+export interface LongitudinalToothChange {
+  toothNumber: number;
+  status: 'WORSENED' | 'MIXED' | 'TREATED' | 'STABLE';
+  rblDeltaPercent: number | null;
+  events: LongitudinalChangeEvent[];
+  baseline: LongitudinalToothSnapshot;
+  followup: LongitudinalToothSnapshot;
+}
+
+export interface LongitudinalComparison {
+  schemaVersion: string;
+  baselineLabel: string;
+  followupLabel: string;
+  summary: {
+    totalComparedTeeth: number;
+    worsenedCount: number;
+    mixedCount: number;
+    treatedCount: number;
+    stableCount: number;
+    newCariesTeeth: number[];
+    newPeriapicalTeeth: number[];
+    rblProgressedTeeth: number[];
+    newlyTreatedTeeth: number[];
+    newlyMissingTeeth: number[];
+  };
+  toothChanges: LongitudinalToothChange[];
+  clinicalNotice: string;
+}
+
+export interface LongitudinalCompareResponse {
+  baselineReport: FinalReportResponse;
+  followupReport: FinalReportResponse;
+  comparison: LongitudinalComparison;
+}

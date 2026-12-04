@@ -2,6 +2,7 @@ import axios from 'axios';
 import {
   ClinicalPatientMetadata,
   FinalReportResponse,
+  LongitudinalCompareResponse,
   PanoramaHiTLGoldenJson,
 } from '../types/finalReport';
 
@@ -73,6 +74,34 @@ export const fetchHiTLGoldenFromServer = async (
   documentId: string
 ): Promise<PanoramaHiTLGoldenJson> => {
   const res = await apiClient.get<PanoramaHiTLGoldenJson>(`/hitl/${encodeURIComponent(documentId)}`);
+  return res.data;
+};
+
+export const comparePanoramas = async (
+  baselineFile: File,
+  followupFile: File,
+  options?: {
+    baselineDate?: string;
+    followupDate?: string;
+    use004?: boolean;
+  }
+): Promise<LongitudinalCompareResponse> => {
+  const formData = new FormData();
+  formData.append('baseline_file', baselineFile);
+  formData.append('followup_file', followupFile);
+  if (options?.baselineDate) {
+    formData.append('baseline_date', options.baselineDate);
+  }
+  if (options?.followupDate) {
+    formData.append('followup_date', options.followupDate);
+  }
+  const use004 = Boolean(options?.use004);
+  const res = await apiClient.post<LongitudinalCompareResponse>(`/compare?use_004=${use004}`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+    timeout: 120000,
+  });
   return res.data;
 };
 

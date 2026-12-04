@@ -22,6 +22,9 @@ interface PanoramaCanvasViewerProps {
   onUpdateToothGeometry?: (index: number, normBox: SimpleNormBox) => void;
   onUpdateCariesGeometry?: (index: number, normBox: SimpleNormBox) => void;
   onDrawNewBox?: (kind: 'tooth' | 'caries', normBox: SimpleNormBox) => void;
+  externalHoveredToothNumber?: number | null;
+  onHoverToothNumberChange?: (toothNumber: number | null) => void;
+  titleOverride?: string;
 }
 
 type VerificationStatus = 'idle' | 'verifying' | 'verified' | 'mismatch' | 'error' | 'missing_metadata';
@@ -62,6 +65,9 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
   onUpdateToothGeometry,
   onUpdateCariesGeometry,
   onDrawNewBox,
+  externalHoveredToothNumber = null,
+  onHoverToothNumberChange,
+  titleOverride,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const transformRef = useRef<LetterboxTransform>({
@@ -270,12 +276,18 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
     const pt = clientEventToNorm(e);
     if (!dragState) {
       if (!pt) {
-        if (hoveredToothIndex !== null) setHoveredToothIndex(null);
+        if (hoveredToothIndex !== null) {
+          setHoveredToothIndex(null);
+          onHoverToothNumberChange?.(null);
+        }
         return;
       }
       const nextHovered = findHoveredToothIndex(pt.nx, pt.ny);
       if (nextHovered !== hoveredToothIndex) {
         setHoveredToothIndex(nextHovered);
+        const nextFdi =
+          nextHovered !== null ? (reportData.findings.teeth || [])[nextHovered]?.toothNumber ?? null : null;
+        onHoverToothNumberChange?.(nextFdi);
       }
       return;
     }
@@ -337,6 +349,7 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
     if (hoveredToothIndex !== null) {
       setHoveredToothIndex(null);
     }
+    onHoverToothNumberChange?.(null);
     handleMouseUp();
   };
 
@@ -470,9 +483,15 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
         }
       });
 
-      const hoveredTooth =
-        hoveredToothIndex !== null ? (reportData.findings.teeth || [])[hoveredToothIndex] ?? null : null;
-      const isHoverActive = Boolean(hoveredTooth);
+      const teethArray = reportData.findings.teeth || [];
+      const effectiveHoveredIndex =
+        hoveredToothIndex !== null
+          ? hoveredToothIndex
+          : externalHoveredToothNumber != null
+          ? teethArray.findIndex((t) => t.toothNumber === externalHoveredToothNumber)
+          : -1;
+      const hoveredTooth = effectiveHoveredIndex >= 0 ? teethArray[effectiveHoveredIndex] ?? null : null;
+      const isHoverActive = Boolean(hoveredTooth || externalHoveredToothNumber != null);
 
       const isPointInHoveredTooth = (px: number, py: number): boolean => {
         if (!hoveredTooth) return false;
@@ -525,7 +544,7 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
         // 0. Render Detected Teeth (Dental_008) + Polygon Contours + Per-Tooth Restoration Tags (Dental_013)
         if (reportData.findings.teeth) {
           reportData.findings.teeth.forEach((tooth, idx) => {
-            const isFocused = !hoveredTooth || idx === hoveredToothIndex;
+            const isFocused = !isHoverActive || idx === effectiveHoveredIndex;
             if (!shouldDraw(isFocused)) return;
 
             const vx = offsetX + tooth.x * drawWidth;
@@ -534,7 +553,7 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
             const vh = tooth.h * drawHeight;
             const isSuper = Boolean(tooth.isSupernumerary || [19, 29, 39, 49].includes(tooth.toothNumber));
             const isSelected = Boolean(hitlEditMode && selectedTarget?.kind === 'tooth' && selectedTarget.index === idx);
-            const isHoveredTooth = Boolean(hoveredTooth && idx === hoveredToothIndex);
+            const isHoveredTooth = Boolean(hoveredTooth && idx === effectiveHoveredIndex);
 
             // Optional segmentation polygon contour
             if (Array.isArray(tooth.polygon) && tooth.polygon.length >= 3) {
@@ -997,6 +1016,7 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
     selectedTarget,
     dragState,
     hoveredToothIndex,
+    externalHoveredToothNumber,
   ]);
 
   return (
@@ -1013,7 +1033,7 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
     >
       <div className="flex items-center justify-between flex-wrap gap-2">
         <h3 className="text-sm font-semibold text-slate-200 flex items-center space-x-2">
-          <span>Panoramic Dual-Threshold & HiTL Canvas Viewer</span>
+          <span>{titleOverride || 'Panoramic Dual-Threshold & HiTL Canvas Viewer'}</span>
           <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-normal">
             Solid: Conf &gt;= 45% | Dashed: 20% ~ 45%
           </span>

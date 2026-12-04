@@ -26,12 +26,14 @@ import {
   FileJson,
   Wrench,
   Key,
+  GitCompare,
 } from 'lucide-react';
 import {
   PanoramaCanvasViewer,
   HiTLToolMode,
   SelectedHiTLTarget,
 } from './components/PanoramaCanvasViewer';
+import { LongitudinalCompareView } from './components/LongitudinalCompareView';
 import { mockFinalReport } from './mocks/mockFinalReport';
 import { checkHealth, inferPanorama, saveHiTLGoldenToServer } from './api/client';
 import {
@@ -74,7 +76,7 @@ const emptyReport: FinalReportResponse = {
 };
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'analysis' | 'debug'>('analysis');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'analysis' | 'compare' | 'debug'>('analysis');
   const [apiTokenInput, setApiTokenInput] = useState<string>(() => localStorage.getItem('DPR_API_TOKEN') || '');
   const [hasSavedToken, setHasSavedToken] = useState<boolean>(() => Boolean(localStorage.getItem('DPR_API_TOKEN')));
   const [backendStatus, setBackendStatus] = useState<string>('Checking...');
@@ -520,6 +522,17 @@ export const App: React.FC = () => {
               >
                 <Activity className="w-4 h-4" />
                 <span>치아별 종합 대시보드</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('compare')}
+                className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  activeTab === 'compare'
+                    ? 'bg-sky-600/20 text-sky-400 border border-sky-500/30'
+                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                }`}
+              >
+                <GitCompare className="w-4 h-4" />
+                <span>시계열 비교 (T1 vs T2)</span>
               </button>
               <button
                 onClick={() => setActiveTab('debug')}
@@ -1352,6 +1365,10 @@ export const App: React.FC = () => {
                   )}
                 </div>
               </div>
+            )}
+
+            {activeTab === 'compare' && (
+              <LongitudinalCompareView showSuspected={showSuspected} />
             )}
 
             {activeTab === 'debug' && (
