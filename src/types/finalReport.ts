@@ -42,6 +42,16 @@ export interface NormalizedBBox {
   clinicianCorrected?: boolean;
 }
 
+export interface ProvisionalToothPrognosis {
+  toothNumber?: number | null;
+  rblPercent?: number | null;
+  category: 'FAVORABLE' | 'QUESTIONABLE' | 'HOPELESS_CANDIDATE' | 'EXCLUDED_IMPLANT' | 'UNAVAILABLE';
+  label: string;
+  badge: string;
+  status: 'PROVISIONAL_RADIOGRAPHIC_ONLY';
+  clinicalDisclaimer: string;
+}
+
 export interface NormalizedPolygon {
   points: Array<{ x: number; y: number }>; // Each x, y normalized 0.0 ~ 1.0
   confidence: number;
@@ -52,6 +62,7 @@ export interface NormalizedPolygon {
   mmCalibrated?: boolean;
   stage?: string | null;
   confidence_level?: 'HIGH' | 'SUSPECTED';
+  provisionalPrognosis?: ProvisionalToothPrognosis;
 }
 
 export interface DetectedTooth {
@@ -125,6 +136,7 @@ export interface OdontogramToothStatus {
 export interface ClinicalSynthesis {
   treatmentQueue: TreatmentQueueItem[];
   odontogram: Record<string, OdontogramToothStatus>;
+  provisionalToothPrognoses?: ProvisionalToothPrognosis[];
 }
 
 export interface AgeEstimationFinding {
@@ -154,6 +166,7 @@ export interface PeriodontalRiskAssessment {
   visionEvidenceSummary?: string;
   recommendations?: string[];
   hallucinationGuardBlockedClaims?: string[];
+  provisionalToothPrognoses?: ProvisionalToothPrognosis[];
 }
 
 export interface DiagnosticFindings {

@@ -27,6 +27,8 @@ import {
   Wrench,
   Key,
   GitCompare,
+  Copy,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   PanoramaCanvasViewer,
@@ -56,6 +58,12 @@ import {
   updateCariesBoxInReport,
   updateToothGeometryInReport,
 } from './utils/hitlLogic';
+import {
+  buildKoreanChartSummaryText,
+  buildStructuredChartJson,
+  buildToothChartCsv,
+  evaluateChartExportGate,
+} from './utils/chartExport';
 
 interface ModuleStatusItem {
   id: string;
@@ -77,6 +85,7 @@ const emptyReport: FinalReportResponse = {
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'analysis' | 'compare' | 'debug'>('analysis');
+  const [exportFeedback, setExportFeedback] = useState<string | null>(null);
   const [apiTokenInput, setApiTokenInput] = useState<string>(() => localStorage.getItem('DPR_API_TOKEN') || '');
   const [hasSavedToken, setHasSavedToken] = useState<boolean>(() => Boolean(localStorage.getItem('DPR_API_TOKEN')));
   const [backendStatus, setBackendStatus] = useState<string>('Checking...');
@@ -1335,10 +1344,123 @@ export const App: React.FC = () => {
 
                 {/* Findings Summary */}
                 <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 space-y-4">
-                  <h3 className="text-lg font-semibold text-white flex items-center space-x-2">
-                    <ShieldAlert className="w-5 h-5 text-amber-400" />
-                    <span>Diagnostic Summary</span>
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-lg font-semibold text-white flex items-center space-x-2">
+                      <ShieldAlert className="w-5 h-5 text-amber-400" />
+                      <span>Diagnostic Summary</span>
+                    </h3>
+                    {(() => {
+                      const isHashVerified = Boolean(
+                        reportData.imageMetadata?.sha256_hash &&
+                          uploadedFileHash &&
+                          reportData.imageMetadata.sha256_hash.toLowerCase() === uploadedFileHash.toLowerCase()
+                      );
+                      const exportGate = evaluateChartExportGate(reportData, {
+                        isDemoMode,
+                        isHashVerified,
+                      });
+                      const triggerDownload = (content: string, filename: string, mime: string) => {
+                        const blob = new Blob([content], { type: mime });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = filename;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      };
+                      return (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={!exportGate.allowed}
+                            title={exportGate.reason || 'EMR 초진 차트 요약 클립보드 복사'}
+                            onClick={async () => {
+                              try {
+                                const text = buildKoreanChartSummaryText(reportData, {
+                                  isDemoMode,
+                                  isHashVerified,
+                                });
+                                await navigator.clipboard.writeText(text);
+                                setExportFeedback(
+                                  isDemoMode
+                                    ? '[DEMO] 워터마크가 포함된 초진 차트 요약이 클립보드에 복사되었습니다.'
+                                    : '초진 차트 요약 초안이 클립보드에 복사되었습니다.'
+                                );
+                              } catch (err) {
+                                setExportFeedback(
+                                  err instanceof Error ? err.message : '클립보드 복사 중 오류가 발생했습니다.'
+                                );
+                              }
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600/20 hover:bg-sky-600/30 disabled:opacity-40 disabled:cursor-not-allowed border border-sky-500/40 text-sky-300 flex items-center gap-1.5 transition"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>초진 차트 요약 복사{isDemoMode ? ' [DEMO]' : ''}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!exportGate.allowed}
+                            title={exportGate.reason || '치아별 차트 CSV 다운로드'}
+                            onClick={() => {
+                              try {
+                                const csv = buildToothChartCsv(reportData, { isDemoMode, isHashVerified });
+                                triggerDownload(
+                                  `\uFEFF${csv}`,
+                                  `${reportData.reportId || 'dental_chart'}${isDemoMode ? '_DEMO' : ''}.csv`,
+                                  'text/csv;charset=utf-8;'
+                                );
+                                setExportFeedback(
+                                  isDemoMode
+                                    ? '[DEMO] 워터마크 CSV 파일이 다운로드되었습니다.'
+                                    : '치아별 초진 차트 CSV 파일이 다운로드되었습니다.'
+                                );
+                              } catch (err) {
+                                setExportFeedback(err instanceof Error ? err.message : 'CSV 내보내기 실패');
+                              }
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/20 hover:bg-emerald-600/30 disabled:opacity-40 disabled:cursor-not-allowed border border-emerald-500/40 text-emerald-300 flex items-center gap-1.5 transition"
+                          >
+                            <FileSpreadsheet className="w-3.5 h-3.5" />
+                            <span>CSV 내보내기</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!exportGate.allowed}
+                            title={exportGate.reason || '구조화 JSON 다운로드'}
+                            onClick={() => {
+                              try {
+                                const obj = buildStructuredChartJson(reportData, { isDemoMode, isHashVerified });
+                                triggerDownload(
+                                  JSON.stringify(obj, null, 2),
+                                  `${reportData.reportId || 'dental_chart'}${isDemoMode ? '_DEMO' : ''}.json`,
+                                  'application/json;charset=utf-8;'
+                                );
+                                setExportFeedback('구조화 초진 차트 JSON 파일이 다운로드되었습니다.');
+                              } catch (err) {
+                                setExportFeedback(err instanceof Error ? err.message : 'JSON 내보내기 실패');
+                              }
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700 text-slate-200 flex items-center gap-1.5 transition"
+                          >
+                            <FileJson className="w-3.5 h-3.5" />
+                            <span>JSON 내보내기</span>
+                          </button>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                  {exportFeedback && (
+                    <div className="text-xs text-cyan-200 bg-cyan-950/50 border border-cyan-700/60 rounded-lg px-3 py-2 flex items-center justify-between">
+                      <span>{exportFeedback}</span>
+                      <button
+                        type="button"
+                        onClick={() => setExportFeedback(null)}
+                        className="text-[11px] text-cyan-400 hover:text-cyan-200 ml-3"
+                      >
+                        닫기
+                      </button>
+                    </div>
+                  )}
                   <p className="text-sm text-slate-300 leading-relaxed bg-slate-900 p-4 rounded-lg border border-slate-800">
                     {reportData.summary ||
                       '현재 분석된 판독 결과가 없습니다. 위에서 파노라마 사진을 선택하고 [2. AI 분석 시작]을 눌러주세요.'}
@@ -1353,6 +1475,52 @@ export const App: React.FC = () => {
                       )}
                     </div>
                   )}
+                  {(() => {
+                    const prognoses =
+                      perioRisk?.provisionalToothPrognoses ||
+                      reportData.findings?.clinicalSynthesis?.provisionalToothPrognoses ||
+                      [];
+                    if (prognoses.length === 0) return null;
+                    return (
+                      <div className="bg-slate-900/80 border border-amber-500/30 rounded-lg p-4 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-amber-200">
+                            치아별 방사선학적 치주 예후 후보 (Dental_003 RBL 기준)
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                            잠정/영상기준 · PROVISIONAL_RADIOGRAPHIC_ONLY
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {prognoses.map((p, idx) => {
+                            const tone =
+                              p.category === 'HOPELESS_CANDIDATE'
+                                ? 'bg-rose-950/60 border-rose-600/70 text-rose-200'
+                                : p.category === 'QUESTIONABLE'
+                                ? 'bg-amber-950/60 border-amber-600/70 text-amber-200'
+                                : p.category === 'EXCLUDED_IMPLANT'
+                                ? 'bg-slate-800/80 border-slate-600 text-slate-300'
+                                : 'bg-emerald-950/50 border-emerald-600/60 text-emerald-200';
+                            return (
+                              <div
+                                key={`${p.toothNumber ?? idx}-${p.category}`}
+                                className={`text-[11px] px-2.5 py-1 rounded-md border flex items-center gap-1.5 ${tone}`}
+                              >
+                                <span className="font-bold">#{p.toothNumber ?? '?'}</span>
+                                <span>{p.label}</span>
+                                {p.rblPercent != null && (
+                                  <span className="font-mono opacity-80">({p.rblPercent.toFixed(1)}%)</span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <p className="text-[11px] text-amber-300/80">
+                          ※ {prognoses[0]?.clinicalDisclaimer || '방사선학적 골소실 기준 잠정 분류이며 치주낭 깊이·동요도 등 임상검사 확인 필수'}
+                        </p>
+                      </div>
+                    );
+                  })()}
                   {reportData.findings?.ageEstimation?.predictedAge != null && (
                     <div className="text-xs text-sky-300 bg-slate-900/80 border border-slate-800 rounded-lg px-4 py-2.5 flex items-center justify-between">
                       <span>추정 치아 연령 (Dental_011): 약 {reportData.findings.ageEstimation.predictedAge.toFixed(1)}세</span>
