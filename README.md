@@ -92,7 +92,12 @@ npm run build
 
 ## 참고 문헌 및 연구용 실행 주의사항
 
+> [!WARNING]
+> Research-Only Software: This viewer is intended strictly for academic research and prototyping. It is NOT a medical device, NOT for clinical diagnosis or patient treatment decisions, and is NOT FDA or MFDS cleared.
+
 - DENTEX Challenge 2023: [https://dentex.grand-challenge.org/](https://dentex.grand-challenge.org/)
-- [연구용 실행 주의사항]:
-  - 기본 실행 주소: `localhost:3000` -> 백엔드 게이트웨이 `127.0.0.1:8000` 연동 (로컬 전용)
-  - 외부 공개/상용 배포 금지 및 오픈 데이터셋 외 민감 의료데이터 사용 금지
+- [라이선스 및 사용 범위 구분]:
+  - 소스 코드: `MIT License` ([LICENSE](LICENSE)) 하에 공개 및 재사용 가능
+  - 샘플 영상(`public/sample_panorama.png`) 및 파생 모델 가중치: `CC BY-NC-SA 4.0` 등 원 데이터셋 라이선스 승계 (비영리 연구 전용, 상용 배포 금지)
+  - 임상 및 보안 제약: 임상 진단 사용 금지, 오픈 데이터셋 외 민감 의료데이터(PHI 포함 실환자 영상) 외부 업로드 금지
+  - 기본 실행 주소: `localhost:3000` -> 백엔드 게이트웨이 `127.0.0.1:8000` 연동 (로컬 전용 권장)
