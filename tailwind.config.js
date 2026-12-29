@@ -16,6 +16,9 @@ export default {
           700: '#0369a1',
         },
       },
+      gridTemplateColumns: {
+        '16': 'repeat(16, minmax(0, 1fr))',
+      },
     },
   },
   plugins: [],

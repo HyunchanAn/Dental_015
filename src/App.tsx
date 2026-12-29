@@ -766,9 +766,9 @@ export const App: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="space-y-1">
+                  <div className="space-y-1 overflow-x-auto pb-1">
                     <div className="text-[10px] text-slate-500 font-semibold uppercase px-1">Maxillary Arch (상악 18~28)</div>
-                    <div className="grid grid-cols-16 gap-1.5">
+                    <div className="grid grid-cols-16 gap-1.5 min-w-[680px]">
                       {[...upperRightTeeth, ...upperLeftTeeth].map((fdi) => {
                         const s = getToothStatus(fdi);
                         return (
@@ -781,9 +781,9 @@ export const App: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="space-y-1 pt-2">
+                  <div className="space-y-1 pt-2 overflow-x-auto pb-1">
                     <div className="text-[10px] text-slate-500 font-semibold uppercase px-1">Mandibular Arch (하악 48~38)</div>
-                    <div className="grid grid-cols-16 gap-1.5">
+                    <div className="grid grid-cols-16 gap-1.5 min-w-[680px]">
                       {[...lowerRightTeeth, ...lowerLeftTeeth].map((fdi) => {
                         const s = getToothStatus(fdi);
                         return (

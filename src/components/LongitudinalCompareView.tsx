@@ -229,9 +229,14 @@ export const LongitudinalCompareView: React.FC<LongitudinalCompareViewProps> = (
   useEffect(() => {
     return () => {
       if (baselineUrl && baselineUrl.startsWith('blob:')) URL.revokeObjectURL(baselineUrl);
+    };
+  }, [baselineUrl]);
+
+  useEffect(() => {
+    return () => {
       if (followupUrl && followupUrl.startsWith('blob:')) URL.revokeObjectURL(followupUrl);
     };
-  }, [baselineUrl, followupUrl]);
+  }, [followupUrl]);
 
   const computeSha256 = async (file: File): Promise<string | null> => {
     try {
