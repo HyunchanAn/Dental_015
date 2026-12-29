@@ -64,6 +64,7 @@ import {
   buildToothChartCsv,
   evaluateChartExportGate,
 } from './utils/chartExport';
+import { EmrChartDiffPanel } from './components/EmrChartDiffPanel';
 
 interface ModuleStatusItem {
   id: string;
@@ -1465,6 +1466,23 @@ export const App: React.FC = () => {
                     {reportData.summary ||
                       '현재 분석된 판독 결과가 없습니다. 위에서 파노라마 사진을 선택하고 [2. AI 분석 시작]을 눌러주세요.'}
                   </p>
+                  <EmrChartDiffPanel
+                    reportData={reportData}
+                    isDemoMode={isDemoMode}
+                    isHashVerified={Boolean(
+                      reportData.imageMetadata?.sha256_hash &&
+                        uploadedFileHash &&
+                        reportData.imageMetadata.sha256_hash.toLowerCase() === uploadedFileHash.toLowerCase()
+                    )}
+                    onSelectFdiTooth={(fdi) => {
+                      const idx = (reportData.findings?.teeth || []).findIndex(
+                        (t) => Number(t.toothNumber) === Number(fdi)
+                      );
+                      if (idx >= 0) {
+                        setSelectedTarget({ kind: 'tooth', index: idx });
+                      }
+                    }}
+                  />
                   {perioRisk && perioRisk.assessmentStatus === 'COMPLETE' && (
                     <div className="text-xs text-emerald-300 bg-emerald-950/30 border border-emerald-700/60 rounded-lg px-4 py-3 space-y-1">
                       <div className="font-bold">
