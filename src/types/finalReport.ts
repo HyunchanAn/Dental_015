@@ -76,6 +76,10 @@ export interface DetectedTooth {
   confidence: number;
   uncertain?: boolean;
   isSupernumerary?: boolean;
+  toothClass?: 'permanent_erupted' | 'deciduous' | 'tooth_germ';
+  toothClassId?: 0 | 1 | 2;
+  isDeciduous?: boolean;
+  isToothGerm?: boolean;
   restorationTags?: string[];
   clinicianCorrected?: boolean;
   originalToothNumber?: number | null;

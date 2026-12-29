@@ -554,6 +554,12 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
             const vw = tooth.w * drawWidth;
             const vh = tooth.h * drawHeight;
             const isSuper = Boolean(tooth.isSupernumerary || [19, 29, 39, 49].includes(tooth.toothNumber));
+            const isDeciduous = Boolean(
+              tooth.isDeciduous ||
+                tooth.toothClass === 'deciduous' ||
+                (tooth.toothNumber >= 51 && tooth.toothNumber <= 85)
+            );
+            const isToothGerm = Boolean(tooth.isToothGerm || tooth.toothClass === 'tooth_germ');
             const isSelected = Boolean(hitlEditMode && selectedTarget?.kind === 'tooth' && selectedTarget.index === idx);
             const isHoveredTooth = Boolean(hoveredTooth && idx === effectiveHoveredIndex);
 
@@ -561,7 +567,14 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
             if (Array.isArray(tooth.polygon) && tooth.polygon.length >= 3) {
               ctx.beginPath();
               ctx.setLineDash([]);
-              ctx.strokeStyle = isSelected || isHoveredTooth ? 'rgba(34, 211, 238, 0.95)' : 'rgba(16, 185, 129, 0.45)';
+              ctx.strokeStyle =
+                isSelected || isHoveredTooth
+                  ? 'rgba(34, 211, 238, 0.95)'
+                  : isToothGerm
+                  ? 'rgba(249, 115, 22, 0.70)'
+                  : isDeciduous
+                  ? 'rgba(20, 184, 166, 0.65)'
+                  : 'rgba(16, 185, 129, 0.45)';
               ctx.lineWidth = isSelected || isHoveredTooth ? 2.2 : 1.0;
               tooth.polygon.forEach((pt, pIdx) => {
                 const px = offsetX + pt.x * drawWidth;
@@ -589,6 +602,16 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
               ctx.strokeStyle = 'rgba(139, 92, 246, 0.90)';
               ctx.lineWidth = 1.8;
               ctx.fillStyle = 'rgba(139, 92, 246, 0.14)';
+            } else if (isToothGerm) {
+              ctx.setLineDash([5, 3]);
+              ctx.strokeStyle = 'rgba(249, 115, 22, 0.90)';
+              ctx.lineWidth = 1.7;
+              ctx.fillStyle = 'rgba(249, 115, 22, 0.12)';
+            } else if (isDeciduous) {
+              ctx.setLineDash([4, 3]);
+              ctx.strokeStyle = 'rgba(20, 184, 166, 0.85)';
+              ctx.lineWidth = 1.5;
+              ctx.fillStyle = 'rgba(20, 184, 166, 0.10)';
             } else if (tooth.uncertain) {
               ctx.setLineDash([3, 3]);
               ctx.strokeStyle = 'rgba(234, 179, 8, 0.85)';
@@ -628,6 +651,10 @@ export const PanoramaCanvasViewer: React.FC<PanoramaCanvasViewerProps> = ({
               const badgeY = isUpper ? Math.max(offsetY, vy - 16) : Math.min(offsetY + drawHeight - 16, vy + vh);
               const baseFdiText = isSuper
                 ? `SN #${tooth.toothNumber}`
+                : isToothGerm
+                ? `G#${tooth.toothNumber}`
+                : isDeciduous
+                ? `D#${tooth.toothNumber}`
                 : tooth.uncertain
                 ? `?#${tooth.toothNumber}`
                 : tooth.clinicianCorrected
