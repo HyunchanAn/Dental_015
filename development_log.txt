@@ -41,3 +41,11 @@
   - `src/utils/hitlLogic.mjs` 및 `src/types/finalReport.ts`: `Dental_Core` 표준 스키마(`dental_core.panorama_hitl.v1`) 1:1 직렬화·역직렬화(`serializeReportToHiTLGolden`, `hydrateReportFromHiTLGolden`), 치아 및 우식 병변 박스 이동·리사이즈·추가·삭제, 치아별 수복 상태 태그(`Inlay/Onlay`, `Crown/Bridge`, `Implant`, `Endodontic (RCT)`) 토글 로직 구현.
   - `src/components/PanoramaCanvasViewer.tsx` 및 `src/App.tsx`: Canvas 2D 대화형 HiTL 편집 모드, 008 폴리곤 및 013 치아별 수복 태그 배지 렌더링, 008 Seed JSON 로드 및 골든 JSON 다운로드/서버 저장, 선택적 치주 임상정보 입력 폼 및 누락 데이터 경고 게이트 배너 구현.
   - `tests/hitlWorkflow.test.mjs` 단위 테스트 추가(`3 passed`) 및 프로덕션 빌드 검증 완료.
+
+2026-12-29
+- Göz et al. (2026, Odontology, PMID 43145203) 초록 검토 결과를 반영하여 신규 모듈 신설 대신 기존 EMR 차트 비교(Diff) 기획서(`plans_replies_walkthrough/261229_1628_Dental_015_EMR_Chart_Diff_UI_Plan.md`) 작성.
+- Phase 1/2 구현 완료:
+  - `src/utils/chartDiff.mjs` 신설: `Dental_013` 4대 정규 범주(`Crown/Bridge`, `Endodontic (RCT)`, `Inlay/Onlay`, `Implant`) 기준 규칙 기반 Diff(`MATCH`, `MISSING_IN_EMR`, `MISSING_IN_AI`, `CATEGORY_MISMATCH`), 저신뢰도(`<0.45`/`SUSPECTED`) 오탐 차단, Fail-Closed SHA-256 게이트(`evaluateChartExportGate`) 및 `[DEMO]` 워터마크 적용, CSV/JSON 입력 시 PHI 필드 제거.
+  - `tests/chartDiff.test.mjs` 신설(7건) 및 `package.json` `test` 스크립트 등록.
+- 검증: `npm test` (`13 passed, 0 failed`, `189.6ms`), `npm run build` (`tsc && vite build`) 통과 (`3.92s`).
+- 다음 작업 인계: Phase 3 UI 패널(`App.tsx` 접힘 섹션, 불일치 필터 토글, 오돈토그램 치아 클릭 강조) 연동.
